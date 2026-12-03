@@ -25,6 +25,8 @@ interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   registerCompany: (payload: Record<string, string>) => Promise<void>;
+  registerAccount: (payload: Record<string, string>) => Promise<void>;
+  acceptInvite: (payload: { token: string; password: string; full_name?: string }) => Promise<void>;
   logout: () => void;
   switchCompany: (companyId: number) => void;
   hasPermission: (perm: string) => boolean;
@@ -101,6 +103,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadMe();
   };
 
+  const registerAccount = async (payload: Record<string, string>) => {
+    const data = await apiRequest("/auth/register-account", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    applyTokenPayload(data);
+    await loadMe();
+  };
+
+  const acceptInvite = async (payload: { token: string; password: string; full_name?: string }) => {
+    const data = await apiRequest("/auth/accept-invite", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    applyTokenPayload(data);
+    await loadMe();
+  };
+
   const logout = () => {
     localStorage.removeItem("nexora_access_token");
     localStorage.removeItem("nexora_refresh_token");
@@ -131,6 +151,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         login,
         registerCompany,
+        registerAccount,
+        acceptInvite,
         logout,
         switchCompany,
         hasPermission,

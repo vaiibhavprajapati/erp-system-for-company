@@ -6,7 +6,7 @@ from app.core.database import get_db
 from app.core.deps import TenantContext, record_audit, require_permission
 from app.models.finance import Budget, Customer, Expense, Invoice, Transaction, Vendor
 from app.models.hrm import Department
-from app.schemas.erp import BudgetCreate, CustomerCreate, ExpenseCreate, InvoiceCreate, VendorCreate
+from app.schemas.erp import BudgetCreate, CustomerCreate, ExpenseCreate, InvoiceCreate, TransactionCreate, VendorCreate
 
 router = APIRouter(prefix="/finance", tags=["Finance & Accounting"])
 
@@ -253,6 +253,43 @@ def decide_expense(
     record_audit(db, action=f"expense_{decision}", resource_type="expense", resource_id=exp.id, company_id=ctx.company_id, user_id=ctx.user.id)
     db.commit()
     return {"id": exp.id, "status": exp.status}
+
+
+@router.get("/transactions")
+def list_transactions(ctx: TenantContext = Depends(require_permission("finance:read")), db: Session = Depends(get_db)):
+    rows = db.query(Transaction).filter(Transaction.company_id == ctx.company_id).order_by(Transaction.transaction_date.desc(), Transaction.id.desc()).limit(100).all()
+    return [
+        {
+            "id": t.id,
+            "transaction_date": t.transaction_date,
+            "tx_type": t.tx_type,
+            "category": t.category,
+            "amount": float(t.amount),
+            "description": t.description,
+            "reference_type": t.reference_type,
+        }
+        for t in rows
+    ]
+
+
+@router.post("/transactions", status_code=status.HTTP_201_CREATED)
+def create_transaction(payload: TransactionCreate, ctx: TenantContext = Depends(require_permission("finance:write")), db: Session = Depends(get_db)):
+    if payload.tx_type not in ("income", "expense"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="tx_type must be income or expense")
+    tx = Transaction(
+        company_id=ctx.company_id,
+        transaction_date=payload.transaction_date or date.today(),
+        tx_type=payload.tx_type,
+        category=payload.category,
+        amount=payload.amount,
+        reference_type="manual",
+        description=payload.description or payload.category,
+    )
+    db.add(tx)
+    record_audit(db, action="transaction_recorded", resource_type="transaction", company_id=ctx.company_id, user_id=ctx.user.id, details={"tx_type": payload.tx_type, "amount": payload.amount})
+    db.commit()
+    db.refresh(tx)
+    return {"id": tx.id, "tx_type": tx.tx_type, "amount": float(tx.amount), "transaction_date": tx.transaction_date}
 
 
 @router.get("/reports/summary")

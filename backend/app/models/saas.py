@@ -29,6 +29,7 @@ class Company(Base, TimestampMixin, SoftDeleteMixin):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
     slug: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
+    join_code: Mapped[Optional[str]] = mapped_column(String(32), unique=True, nullable=True, index=True)
     industry: Mapped[str] = mapped_column(String(120), default="Technology", nullable=False)
     tax_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     currency: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)

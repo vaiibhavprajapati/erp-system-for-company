@@ -205,3 +205,89 @@ def test_ai_copilot_policy_agents_ml_and_workflows(client: TestClient):
     appr = client.post(f"/api/v1/workflows/executions/{exec_id}/decision", json={"decision": "approved"}, headers=headers)
     assert appr.status_code == 200
     assert appr.json()["status"] == "completed"
+
+
+def test_self_service_signup_zero_seed_data_and_team_join(client: TestClient):
+    # 1. New user creates their own account & workspace
+    signup = client.post(
+        "/api/v1/auth/register-account",
+        json={
+            "full_name": "Jordan Lee",
+            "email": "jordan@freshco.io",
+            "password": "FreshPassword#2026",
+            "workspace_mode": "create",
+            "company_name": "FreshCo Studio",
+            "industry": "Technology",
+            "currency": "USD",
+            "plan_code": "growth",
+        },
+    )
+    assert signup.status_code == 201, signup.text
+    owner_tok = signup.json()["access_token"]
+    h_owner = {"Authorization": f"Bearer {owner_tok}"}
+
+    # 2. Fresh workspace must have ZERO business data until user provides it
+    dash = client.get("/api/v1/dashboard/executive", headers=h_owner).json()
+    assert dash["kpis"]["total_employees"] == 0
+    assert dash["kpis"]["monthly_revenue"] == 0
+    assert dash["kpis"]["monthly_expenses"] == 0
+    assert dash["kpis"]["active_projects"] == 0
+    assert dash["kpis"]["total_skus"] == 0
+    assert dash["revenue_vs_expenses"] == []
+    assert dash["department_performance"] == []
+
+    pred = client.get("/api/v1/ai/predictive", headers=h_owner).json()
+    assert pred["cash_flow_forecast"]["series"] == []
+    assert pred["inventory_demand"] == []
+    assert pred["project_delay_predictions"] == []
+    assert pred["employee_workload"] == []
+
+    # 3. Record user-supplied income transaction -> shows up on dashboard
+    tx = client.post(
+        "/api/v1/finance/transactions",
+        json={"tx_type": "income", "category": "Consulting", "amount": 5000, "description": "Client retainer"},
+        headers=h_owner,
+    )
+    assert tx.status_code == 201
+    dash_after = client.get("/api/v1/dashboard/executive", headers=h_owner).json()
+    assert dash_after["kpis"]["monthly_revenue"] == 5000.0
+
+    # 4. Another user creates an account and joins using the workspace join code
+    code_resp = client.get("/api/v1/auth/workspace-code", headers=h_owner)
+    assert code_resp.status_code == 200
+    join_code = code_resp.json()["join_code"]
+    assert join_code.startswith("NX-")
+
+    join_resp = client.post(
+        "/api/v1/auth/register-account",
+        json={
+            "full_name": "Sam Rivera",
+            "email": "sam@freshco.io",
+            "password": "SamPassword#2026",
+            "workspace_mode": "join",
+            "join_code": join_code,
+        },
+    )
+    assert join_resp.status_code == 201, join_resp.text
+    assert join_resp.json()["company"]["id"] == signup.json()["company"]["id"]
+    assert join_resp.json()["role_name"] == "employee"
+
+    # 5. Invited user accepts invite and logs in
+    inv = client.post(
+        "/api/v1/auth/invite",
+        json={"email": "taylor@freshco.io", "full_name": "Taylor Kim", "role_name": "finance_manager"},
+        headers=h_owner,
+    )
+    assert inv.status_code == 201
+    inv_tok = inv.json()["invitation_token"]
+
+    accept = client.post(
+        "/api/v1/auth/accept-invite",
+        json={"token": inv_tok, "password": "TaylorPassword#2026"},
+    )
+    assert accept.status_code == 200, accept.text
+    assert accept.json()["role_name"] == "finance_manager"
+
+    # Login with newly created account
+    login_resp = client.post("/api/v1/auth/login", json={"email": "taylor@freshco.io", "password": "TaylorPassword#2026"})
+    assert login_resp.status_code == 200

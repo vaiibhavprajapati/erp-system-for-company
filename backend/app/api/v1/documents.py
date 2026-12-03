@@ -191,3 +191,18 @@ def download_document(
         media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{ver.file_name}"'},
     )
+
+
+@router.delete("/{document_id}")
+def delete_document(
+    document_id: int,
+    ctx: TenantContext = Depends(require_permission("documents:write")),
+    db: Session = Depends(get_db),
+):
+    doc = db.query(Document).filter(Document.id == document_id, Document.company_id == ctx.company_id, Document.is_deleted.is_(False)).first()
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    doc.is_deleted = True
+    record_audit(db, action="document_deleted", resource_type="document", resource_id=doc.id, company_id=ctx.company_id, user_id=ctx.user.id)
+    db.commit()
+    return {"ok": True}

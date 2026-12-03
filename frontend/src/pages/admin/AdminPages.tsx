@@ -1,24 +1,47 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Check, CreditCard, Shield, UserPlus } from "lucide-react";
+import { Building2, Check, Copy, CreditCard, RefreshCw, Shield, UserPlus } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Badge, Button, Card, Input, PageHeader, Select, StatusBanner } from "@/components/ui/primitives";
 
 export function RBACAdminPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, user: currentUser } = useAuth();
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
   const [invEmail, setInvEmail] = useState("");
   const [invName, setInvName] = useState("");
   const [invRole, setInvRole] = useState("employee");
+  const [invPass, setInvPass] = useState("");
+  const [lastInviteLink, setLastInviteLink] = useState("");
   const [banner, setBanner] = useState("");
   const [err, setErr] = useState("");
 
   const { data: roles = [], refetch: refetchRoles } = useQuery({ queryKey: ["rbac-roles"], queryFn: () => apiRequest("/rbac/roles") });
   const { data: allPerms = [] } = useQuery({ queryKey: ["rbac-perms"], queryFn: () => apiRequest("/rbac/permissions") });
   const { data: users = [], refetch: refetchUsers } = useQuery({ queryKey: ["rbac-users"], queryFn: () => apiRequest("/rbac/users") });
+  const { data: wsCode, refetch: refetchCode } = useQuery({
+    queryKey: ["workspace-code"],
+    queryFn: () => apiRequest("/auth/workspace-code"),
+    enabled: hasPermission("users:read"),
+  });
 
   const activeRole = roles.find((r: any) => r.id === selectedRoleId) || roles[0];
+
+  const copyText = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    setBanner(`${label} copied to clipboard.`);
+  };
+
+  const regenerateCode = async () => {
+    setErr("");
+    try {
+      await apiRequest("/auth/workspace-code/regenerate", { method: "POST" });
+      refetchCode();
+      setBanner("Workspace join code regenerated.");
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
 
   const togglePerm = async (permCode: string) => {
     if (!activeRole || !hasPermission("rbac:write")) return;
@@ -38,14 +61,37 @@ export function RBACAdminPage() {
     e.preventDefault();
     setErr("");
     setBanner("");
+    setLastInviteLink("");
     try {
-      await apiRequest("/auth/invite", {
+      const res = await apiRequest("/auth/invite", {
         method: "POST",
-        body: JSON.stringify({ email: invEmail, full_name: invName, role_name: invRole }),
+        body: JSON.stringify({
+          email: invEmail,
+          full_name: invName,
+          role_name: invRole,
+          password: invPass.trim() ? invPass.trim() : undefined,
+        }),
       });
       setInvEmail("");
       setInvName("");
-      setBanner("User invited and assigned to tenant workspace.");
+      setInvPass("");
+      const fullLink = `${window.location.origin}${res.invite_path}`;
+      setLastInviteLink(fullLink);
+      setBanner(`User invited to workspace. Share the invite link below so they can set their password and sign in.`);
+      refetchUsers();
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+
+  const updateUserRole = async (userId: number, roleId: number, isActive?: boolean) => {
+    setErr("");
+    try {
+      await apiRequest(`/rbac/users/${userId}/role`, {
+        method: "PUT",
+        body: JSON.stringify({ role_id: roleId, is_active: isActive }),
+      });
+      setBanner("User access updated.");
       refetchUsers();
     } catch (e: any) {
       setErr(e.message);
@@ -54,14 +100,42 @@ export function RBACAdminPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Access Control & User Management" subtitle="Role-Based & Permission-Based Access Control matrix and user invitations" />
+      <PageHeader title="Access Control & User Management" subtitle="Team invitations, workspace join code, RBAC roles, and permissions" />
       <StatusBanner type="success" message={banner} />
       <StatusBanner type="error" message={err} />
 
+      {/* Team Join Code Card */}
+      {wsCode && (
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#918574]">Workspace Team Join Code</p>
+            <p className="mt-1 text-xs text-[#524639]/80 dark:text-[#9f958a]">
+              Share this code with teammates so they can create their own account on the Sign Up screen and join <strong>{wsCode.company_name}</strong>.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-xl border border-[#524639]/30 bg-white/60 px-3.5 py-2 font-mono text-sm font-bold tracking-wider dark:bg-black/30">
+              {wsCode.join_code}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => copyText(wsCode.join_code, "Join code")}>
+              <Copy className="h-3.5 w-3.5" /> Copy Code
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => copyText(`${window.location.origin}/login?join=${wsCode.join_code}`, "Join link")}>
+              <Copy className="h-3.5 w-3.5" /> Copy Link
+            </Button>
+            {hasPermission("users:write") && (
+              <Button size="sm" variant="ghost" onClick={regenerateCode}>
+                <RefreshCw className="h-3.5 w-3.5" /> Rotate
+              </Button>
+            )}
+          </div>
+        </Card>
+      )}
+
       {hasPermission("users:write") && (
-        <Card>
-          <h3 className="mb-3 text-sm font-bold">Invite User to Workspace</h3>
-          <form onSubmit={inviteUser} className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <Card className="space-y-3">
+          <h3 className="text-sm font-bold">Invite User Directly by Email</h3>
+          <form onSubmit={inviteUser} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
             <Input required placeholder="Full name" value={invName} onChange={(e) => setInvName(e.target.value)} />
             <Input required type="email" placeholder="Work email" value={invEmail} onChange={(e) => setInvEmail(e.target.value)} />
             <Select value={invRole} onChange={(e) => setInvRole(e.target.value)}>
@@ -69,8 +143,21 @@ export function RBACAdminPage() {
                 <option key={r.id} value={r.name}>{r.display_name}</option>
               ))}
             </Select>
+            <Input type="password" minLength={8} placeholder="Optional password (or invite link)" value={invPass} onChange={(e) => setInvPass(e.target.value)} />
             <Button type="submit"><UserPlus className="h-4 w-4" /> Send Invitation</Button>
           </form>
+
+          {lastInviteLink && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3F6A4F]/35 bg-[#3F6A4F]/10 p-3 text-xs">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-[#2F573E] dark:text-[#A9D5B8]">One-Click Activation Invite Link</p>
+                <p className="truncate font-mono text-[11px]">{lastInviteLink}</p>
+              </div>
+              <Button size="sm" variant="success" onClick={() => copyText(lastInviteLink, "Invite link")}>
+                <Copy className="h-3.5 w-3.5" /> Copy Invite Link
+              </Button>
+            </div>
+          )}
         </Card>
       )}
 
@@ -130,22 +217,49 @@ export function RBACAdminPage() {
 
       <Card>
         <h3 className="mb-3 text-sm font-bold">Workspace Users ({users.length})</h3>
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-200 text-[#64748B] dark:border-slate-800">
-            <tr><th className="py-2">Name</th><th className="py-2">Email</th><th className="py-2">Role</th><th className="py-2">Verified</th><th className="py-2">Status</th></tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {users.map((u: any) => (
-              <tr key={u.id}>
-                <td className="py-2.5 font-semibold">{u.full_name}</td>
-                <td className="py-2.5">{u.email}</td>
-                <td className="py-2.5"><Badge tone="primary">{u.role_display_name}</Badge></td>
-                <td className="py-2.5">{u.is_email_verified ? "Yes" : "Pending"}</td>
-                <td className="py-2.5"><Badge tone={u.is_active ? "success" : "danger"}>{u.is_active ? "Active" : "Disabled"}</Badge></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 text-[#64748B] dark:border-slate-800">
+              <tr><th className="py-2">Name</th><th className="py-2">Email</th><th className="py-2">Role</th><th className="py-2">Verified</th><th className="py-2">Status</th><th className="py-2">Actions</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {users.map((u: any) => (
+                <tr key={u.id}>
+                  <td className="py-2.5 font-semibold">{u.full_name}</td>
+                  <td className="py-2.5">{u.email}</td>
+                  <td className="py-2.5">
+                    {hasPermission("rbac:write") && u.id !== currentUser?.id ? (
+                      <Select
+                        className="w-44 py-1 text-xs"
+                        value={u.role_id}
+                        onChange={(e) => updateUserRole(u.id, Number(e.target.value), u.is_active)}
+                      >
+                        {roles.map((r: any) => (
+                          <option key={r.id} value={r.id}>{r.display_name}</option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Badge tone="primary">{u.role_display_name}</Badge>
+                    )}
+                  </td>
+                  <td className="py-2.5">{u.is_email_verified ? "Yes" : "Pending"}</td>
+                  <td className="py-2.5"><Badge tone={u.is_active ? "success" : "danger"}>{u.is_active ? "Active" : "Disabled"}</Badge></td>
+                  <td className="py-2.5">
+                    {hasPermission("rbac:write") && u.id !== currentUser?.id && (
+                      <Button
+                        size="sm"
+                        variant={u.is_active ? "outline" : "success"}
+                        onClick={() => updateUserRole(u.id, u.role_id, !u.is_active)}
+                      >
+                        {u.is_active ? "Disable" : "Enable"}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
     </div>
   );

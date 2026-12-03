@@ -41,6 +41,16 @@ def create_job(payload: JobOpeningCreate, ctx: TenantContext = Depends(require_p
     return {"id": job.id, "title": job.title, "status": job.status}
 
 
+@router.patch("/jobs/{job_id}")
+def update_job_status(job_id: int, status_val: str, ctx: TenantContext = Depends(require_permission("recruitment:write")), db: Session = Depends(get_db)):
+    job = db.query(JobOpening).filter(JobOpening.id == job_id, JobOpening.company_id == ctx.company_id).first()
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job opening not found")
+    job.status = status_val
+    db.commit()
+    return {"id": job.id, "status": job.status}
+
+
 @router.get("/candidates")
 def list_candidates(job_opening_id: int | None = None, ctx: TenantContext = Depends(require_permission("recruitment:read")), db: Session = Depends(get_db)):
     q = db.query(Candidate).filter(Candidate.company_id == ctx.company_id, Candidate.is_deleted.is_(False))

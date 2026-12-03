@@ -6,7 +6,7 @@ from app.core.database import get_db
 from app.core.deps import TenantContext, require_permission
 from app.models.hrm import Department, Employee
 from app.models.operations import Project, Task, TaskComment
-from app.schemas.erp import ProjectCreate, TaskCreate, TaskUpdate
+from app.schemas.erp import ProjectCreate, ProjectUpdate, TaskCreate, TaskUpdate
 
 router = APIRouter(prefix="/projects", tags=["Project Management"])
 
@@ -60,6 +60,17 @@ def create_project(payload: ProjectCreate, ctx: TenantContext = Depends(require_
     db.commit()
     db.refresh(p)
     return {"id": p.id, "code": p.code, "name": p.name}
+
+
+@router.patch("/{project_id}")
+def update_project(project_id: int, payload: ProjectUpdate, ctx: TenantContext = Depends(require_permission("projects:write")), db: Session = Depends(get_db)):
+    proj = db.query(Project).filter(Project.id == project_id, Project.company_id == ctx.company_id, Project.is_deleted.is_(False)).first()
+    if not proj:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        setattr(proj, k, v)
+    db.commit()
+    return {"id": proj.id, "status": proj.status, "progress_percent": proj.progress_percent}
 
 
 @router.get("/{project_id}/tasks")
@@ -122,6 +133,15 @@ def update_task(task_id: int, payload: TaskUpdate, ctx: TenantContext = Depends(
                 proj.status = "completed"
     db.commit()
     return {"id": task.id, "status": task.status, "progress_percent": task.progress_percent}
+
+
+@router.get("/tasks/{task_id}/comments")
+def list_task_comments(task_id: int, ctx: TenantContext = Depends(require_permission("projects:read")), db: Session = Depends(get_db)):
+    task = db.query(Task).filter(Task.id == task_id, Task.company_id == ctx.company_id).first()
+    if not task:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    rows = db.query(TaskComment).filter(TaskComment.task_id == task_id, TaskComment.company_id == ctx.company_id).order_by(TaskComment.id.desc()).all()
+    return [{"id": c.id, "content": c.content, "created_at": c.created_at} for c in rows]
 
 
 @router.post("/tasks/{task_id}/comments", status_code=status.HTTP_201_CREATED)

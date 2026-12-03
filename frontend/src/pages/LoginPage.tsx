@@ -1,26 +1,55 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Sparkles, ShieldCheck, ArrowRight } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Sparkles, ShieldCheck, ArrowRight, Building2, Users } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Button, Card, Input, Select, StatusBanner } from "@/components/ui/primitives";
 
-export function LoginPage() {
-  const { login, registerCompany } = useAuth();
-  const navigate = useNavigate();
+type AuthMode = "login" | "register" | "invite" | "reset";
 
-  const [mode, setMode] = useState<"login" | "register" | "reset">("login");
-  const [email, setEmail] = useState("owner@apexmfg.com");
-  const [password, setPassword] = useState("NexoraDemo#2026");
+export function LoginPage() {
+  const { login, registerAccount, acceptInvite } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const [mode, setMode] = useState<AuthMode>("login");
+  const [workspaceMode, setWorkspaceMode] = useState<"create" | "join">("create");
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
   const [companyName, setCompanyName] = useState("");
-  const [industry, setIndustry] = useState("Manufacturing");
-  const [ownerName, setOwnerName] = useState("");
+  const [industry, setIndustry] = useState("Technology");
+  const [currency, setCurrency] = useState("USD");
   const [planCode, setPlanCode] = useState("growth");
+  const [joinCode, setJoinCode] = useState("");
+
+  const [inviteToken, setInviteToken] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const inv = searchParams.get("invite");
+    if (inv) {
+      setMode("invite");
+      setInviteToken(inv);
+    }
+    const jc = searchParams.get("join");
+    if (jc) {
+      setMode("register");
+      setWorkspaceMode("join");
+      setJoinCode(jc);
+    }
+  }, [searchParams]);
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setError("");
+    setSuccessMsg("");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,13 +61,23 @@ export function LoginPage() {
         await login(email, password);
         navigate("/");
       } else if (mode === "register") {
-        await registerCompany({
+        await registerAccount({
+          full_name: fullName,
+          email,
+          password,
+          workspace_mode: workspaceMode,
           company_name: companyName,
           industry,
-          owner_name: ownerName,
-          owner_email: email,
-          password,
+          currency,
           plan_code: planCode,
+          join_code: joinCode,
+        });
+        navigate("/");
+      } else if (mode === "invite") {
+        await acceptInvite({
+          token: inviteToken,
+          password,
+          full_name: fullName || undefined,
         });
         navigate("/");
       } else if (!resetToken) {
@@ -65,12 +104,6 @@ export function LoginPage() {
     }
   };
 
-  const quickFill = (em: string, pw = "NexoraDemo#2026") => {
-    setMode("login");
-    setEmail(em);
-    setPassword(pw);
-  };
-
   return (
     <div className="flex min-h-screen bg-[#171614] text-[#e0d9d3]">
       {/* Left Brand Panel */}
@@ -90,24 +123,24 @@ export function LoginPage() {
 
         <div className="relative z-10 max-w-lg space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#e0d9d3]/25 bg-white/10 px-3.5 py-1.5 text-xs text-[#e0d9d3] backdrop-blur-md">
-            <Sparkles className="h-3.5 w-3.5 text-[#9f958a]" /> Multi-Tenant SaaS ERP + Predictive BI + Policy Intelligence
+            <Sparkles className="h-3.5 w-3.5 text-[#9f958a]" /> Private Multi-Tenant Workspace • Live Database Persistence
           </div>
           <h1 className="font-editorial text-5xl font-bold leading-tight text-[#f3eee9]">
-            One Intelligent Command Center for Every Company Operation.
+            Your Workspace, Only Your Data.
           </h1>
           <p className="text-sm leading-relaxed text-[#e0d9d3]/80">
-            Unify HR, Payroll, Finance, Inventory, Procurement, Projects, and Recruitment with database-grounded AI agents, automated policy contradiction detection, and Scikit-learn/XGBoost forecasting.
+            Create an account to launch a private workspace or join your organization using an invite or join code. Every metric, chart, and AI insight starts empty until you enter your own records.
           </p>
           <div className="grid grid-cols-2 gap-4 pt-2 text-xs text-[#e0d9d3]">
             <div className="rounded-2xl border border-[#e0d9d3]/20 bg-white/10 p-4 backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
               <ShieldCheck className="mb-2 h-5 w-5 text-[#A9D5B8]" />
               <p className="font-semibold text-white">Strict Tenant Isolation</p>
-              <p className="mt-1 text-[#9f958a]">RBAC permissions + PostgreSQL Row-Level Security.</p>
+              <p className="mt-1 text-[#9f958a]">Every account and organization is strictly isolated in the database.</p>
             </div>
             <div className="rounded-2xl border border-[#e0d9d3]/20 bg-white/10 p-4 backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.2)]">
               <Sparkles className="mb-2 h-5 w-5 text-[#e0d9d3]" />
-              <p className="font-semibold text-white">Zero-Hallucination AI</p>
-              <p className="mt-1 text-[#9f958a]">Every Copilot answer & insight is backed by live ERP records.</p>
+              <p className="font-semibold text-white">100% User-Supplied Data</p>
+              <p className="mt-1 text-[#9f958a]">Zero pre-filled sample data. Reports and AI work strictly from what you input.</p>
             </div>
           </div>
         </div>
@@ -123,7 +156,8 @@ export function LoginPage() {
         <div className="relative z-10 w-full max-w-md space-y-5">
           <div className="liquid-glass-card flex rounded-full p-1.5">
             <button
-              onClick={() => setMode("login")}
+              type="button"
+              onClick={() => switchMode("login")}
               className={`flex-1 rounded-full py-2 text-xs font-semibold transition ${
                 mode === "login"
                   ? "liquid-glass-btn liquid-glass-btn-primary"
@@ -133,37 +167,58 @@ export function LoginPage() {
               Sign In
             </button>
             <button
-              onClick={() => setMode("register")}
+              type="button"
+              onClick={() => switchMode("register")}
               className={`flex-1 rounded-full py-2 text-xs font-semibold transition ${
                 mode === "register"
                   ? "liquid-glass-btn liquid-glass-btn-primary"
                   : "text-[#524639] hover:text-[#171614] dark:text-[#9f958a]"
               }`}
             >
-              Register Company
+              Create Account
             </button>
             <button
-              onClick={() => setMode("reset")}
+              type="button"
+              onClick={() => switchMode("invite")}
+              className={`flex-1 rounded-full py-2 text-xs font-semibold transition ${
+                mode === "invite"
+                  ? "liquid-glass-btn liquid-glass-btn-primary"
+                  : "text-[#524639] hover:text-[#171614] dark:text-[#9f958a]"
+              }`}
+            >
+              Invite
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("reset")}
               className={`flex-1 rounded-full py-2 text-xs font-semibold transition ${
                 mode === "reset"
                   ? "liquid-glass-btn liquid-glass-btn-primary"
                   : "text-[#524639] hover:text-[#171614] dark:text-[#9f958a]"
               }`}
             >
-              Reset Password
+              Reset
             </button>
           </div>
 
           <Card className="p-7">
             <h2 className="font-editorial text-3xl font-bold">
-              {mode === "login" ? "Welcome back" : mode === "register" ? "Create Company Workspace" : "Reset Password"}
+              {mode === "login"
+                ? "Sign in to your account"
+                : mode === "register"
+                  ? "Create your account"
+                  : mode === "invite"
+                    ? "Accept Team Invitation"
+                    : "Reset Password"}
             </h2>
             <p className="mb-5 mt-1 text-xs text-[#524639]/80 dark:text-[#9f958a]">
               {mode === "login"
-                ? "Sign in to your isolated company workspace"
+                ? "Enter your email and password to access your workspace"
                 : mode === "register"
-                  ? "Provision an isolated multi-tenant ERP & AI instance"
-                  : "Request a reset token and update your account password"}
+                  ? "Start a fresh workspace or join an existing team with a join code"
+                  : mode === "invite"
+                    ? "Enter your invitation token and set a password to join your team"
+                    : "Request a reset token and update your account password"}
             </p>
 
             <StatusBanner type="error" message={error} />
@@ -172,46 +227,138 @@ export function LoginPage() {
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {mode === "register" && (
                 <>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium">Company Name</label>
-                    <Input required value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="Acme Global Industries" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWorkspaceMode("create")}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        workspaceMode === "create"
+                          ? "border-[#524639] bg-[#524639]/12 text-[#171614] dark:border-[#e0d9d3]/40 dark:bg-[#524639]/40 dark:text-[#e0d9d3]"
+                          : "border-[#9f958a]/30 text-[#524639] dark:text-[#9f958a]"
+                      }`}
+                    >
+                      <Building2 className="h-3.5 w-3.5" /> New Workspace
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWorkspaceMode("join")}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        workspaceMode === "join"
+                          ? "border-[#524639] bg-[#524639]/12 text-[#171614] dark:border-[#e0d9d3]/40 dark:bg-[#524639]/40 dark:text-[#e0d9d3]"
+                          : "border-[#9f958a]/30 text-[#524639] dark:text-[#9f958a]"
+                      }`}
+                    >
+                      <Users className="h-3.5 w-3.5" /> Join Team
+                    </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Your Full Name</label>
+                    <Input required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Alex Morgan" />
+                  </div>
+
+                  {workspaceMode === "create" ? (
+                    <>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium">Workspace / Company Name</label>
+                        <Input
+                          required
+                          value={companyName}
+                          onChange={(e) => setCompanyName(e.target.value)}
+                          placeholder="Your Company or Team Name"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="mb-1 block text-xs font-medium">Industry</label>
+                          <Select value={industry} onChange={(e) => setIndustry(e.target.value)}>
+                            <option>Technology</option>
+                            <option>Manufacturing</option>
+                            <option>Consulting</option>
+                            <option>Retail & Commerce</option>
+                            <option>Finance & Legal</option>
+                            <option>Healthcare</option>
+                            <option>Other</option>
+                          </Select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium">Currency</label>
+                          <Select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                            <option value="USD">USD ($)</option>
+                            <option value="EUR">EUR (€)</option>
+                            <option value="GBP">GBP (£)</option>
+                            <option value="INR">INR (₹)</option>
+                          </Select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-medium">Plan</label>
+                          <Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
+                            <option value="starter">Starter</option>
+                            <option value="growth">Growth</option>
+                            <option value="enterprise">Enterprise</option>
+                          </Select>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
                     <div>
-                      <label className="mb-1 block text-xs font-medium">Industry</label>
-                      <Select value={industry} onChange={(e) => setIndustry(e.target.value)}>
-                        <option>Manufacturing</option>
-                        <option>IT & Software</option>
-                        <option>Consulting</option>
-                        <option>Trading & Distribution</option>
-                        <option>Professional Services</option>
-                      </Select>
+                      <label className="mb-1 block text-xs font-medium">Workspace Join Code</label>
+                      <Input
+                        required
+                        value={joinCode}
+                        onChange={(e) => setJoinCode(e.target.value)}
+                        placeholder="e.g. NX-A1B2C3"
+                      />
+                      <p className="mt-1 text-[11px] text-[#918574]">Ask your workspace owner/admin for the join code in Access Control.</p>
                     </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium">Plan</label>
-                      <Select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
-                        <option value="starter">Starter ($99/mo)</option>
-                        <option value="growth">Growth ($299/mo)</option>
-                        <option value="enterprise">Enterprise ($799/mo)</option>
-                      </Select>
-                    </div>
+                  )}
+                </>
+              )}
+
+              {mode === "invite" && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Invitation Token</label>
+                    <Input
+                      required
+                      value={inviteToken}
+                      onChange={(e) => setInviteToken(e.target.value)}
+                      placeholder="Paste invitation token..."
+                    />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium">Owner Full Name</label>
-                    <Input required value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Jane Doe" />
+                    <label className="mb-1 block text-xs font-medium">Confirm Full Name (optional)</label>
+                    <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Leave blank to keep invited name" />
                   </div>
                 </>
               )}
 
-              <div>
-                <label className="mb-1 block text-xs font-medium">Work Email</label>
-                <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
+              {mode !== "invite" && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Email Address</label>
+                  <Input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                  />
+                </div>
+              )}
 
               {mode !== "reset" && (
                 <div>
-                  <label className="mb-1 block text-xs font-medium">Password</label>
-                  <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <label className="mb-1 block text-xs font-medium">
+                    {mode === "register" || mode === "invite" ? "Create Password (min 8 characters)" : "Password"}
+                  </label>
+                  <Input
+                    type="password"
+                    required
+                    minLength={mode === "login" ? 1 : 8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                  />
                 </div>
               )}
 
@@ -223,7 +370,7 @@ export function LoginPage() {
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium">New Password (min 8 chars)</label>
-                    <Input type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                    <Input type="password" required minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
                   </div>
                 </>
               )}
@@ -232,40 +379,19 @@ export function LoginPage() {
                 {submitting
                   ? "Processing..."
                   : mode === "login"
-                    ? "Sign In to Workspace"
+                    ? "Sign In"
                     : mode === "register"
-                      ? "Launch Workspace"
-                      : resetToken
-                        ? "Confirm Password Reset"
-                        : "Request Reset Token"}
+                      ? workspaceMode === "join"
+                        ? "Create Account & Join Team"
+                        : "Create Account & Launch Workspace"
+                      : mode === "invite"
+                        ? "Activate Account & Sign In"
+                        : resetToken
+                          ? "Confirm Password Reset"
+                          : "Request Reset Token"}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
-
-            {mode === "login" && (
-              <div className="mt-5 border-t border-[#9f958a]/25 pt-4">
-                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#918574]">
-                  Demo Role Quick-Switch
-                </p>
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <button type="button" onClick={() => quickFill("owner@apexmfg.com")} className="liquid-glass-btn liquid-glass-btn-outline rounded-full px-3 py-1.5 text-left font-medium">
-                    Company Owner
-                  </button>
-                  <button type="button" onClick={() => quickFill("hr@apexmfg.com")} className="liquid-glass-btn liquid-glass-btn-outline rounded-full px-3 py-1.5 text-left font-medium">
-                    HR Manager
-                  </button>
-                  <button type="button" onClick={() => quickFill("finance@apexmfg.com")} className="liquid-glass-btn liquid-glass-btn-outline rounded-full px-3 py-1.5 text-left font-medium">
-                    Finance Manager
-                  </button>
-                  <button type="button" onClick={() => quickFill("employee@apexmfg.com")} className="liquid-glass-btn liquid-glass-btn-outline rounded-full px-3 py-1.5 text-left font-medium">
-                    Employee
-                  </button>
-                  <button type="button" onClick={() => quickFill("superadmin@nexora.ai", "NexoraAdmin#2026")} className="liquid-glass-btn liquid-glass-btn-secondary col-span-2 rounded-full px-3 py-1.5 text-left font-semibold">
-                    Platform Super Admin (All Tenants)
-                  </button>
-                </div>
-              </div>
-            )}
           </Card>
         </div>
       </div>

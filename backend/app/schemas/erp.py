@@ -141,6 +141,14 @@ class ExpenseCreate(BaseModel):
     notes: Optional[str] = None
 
 
+class TransactionCreate(BaseModel):
+    tx_type: str = "income"  # income | expense
+    category: str
+    amount: float = Field(gt=0)
+    transaction_date: Optional[date] = None
+    description: str = ""
+
+
 # --- Inventory & Procurement ---
 class WarehouseCreate(BaseModel):
     name: str
@@ -203,10 +211,22 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
     status: Optional[str] = None
     progress_percent: Optional[int] = Field(default=None, ge=0, le=100)
     priority: Optional[str] = None
     assigned_employee_id: Optional[int] = None
+    due_date: Optional[date] = None
+    estimated_hours: Optional[float] = Field(default=None, gt=0)
+
+
+class ProjectUpdate(BaseModel):
+    status: Optional[str] = None
+    progress_percent: Optional[int] = Field(default=None, ge=0, le=100)
+    deadline: Optional[date] = None
+    budget: Optional[float] = Field(default=None, ge=0)
+    spent_budget: Optional[float] = Field(default=None, ge=0)
 
 
 # --- Recruitment ---

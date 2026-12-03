@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from app.api.v1 import (
     ai_center,
@@ -29,9 +30,23 @@ from app.services.saas_service import seed_subscription_plans
 settings = get_settings()
 
 
+def _ensure_schema_columns() -> None:
+    """Safely add newly introduced columns on existing databases without dropping data."""
+    try:
+        insp = inspect(engine)
+        if insp.has_table("companies"):
+            cols = {c["name"] for c in insp.get_columns("companies")}
+            if "join_code" not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE companies ADD COLUMN join_code VARCHAR(32)"))
+    except Exception:
+        pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _ensure_schema_columns()
     db = SessionLocal()
     try:
         seed_global_permissions(db)

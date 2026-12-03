@@ -49,17 +49,24 @@ export function PredictivePage() {
         </div>
 
         <div className="h-72">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={cf.series}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(145,133,116,0.28)" />
-              <XAxis dataKey="period" tick={{ fontSize: 11, fill: "#524639" }} />
-              <YAxis tick={{ fontSize: 11, fill: "#524639" }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="income" stroke="#3F6A4F" strokeWidth={2.2} name="Revenue ($)" />
-              <Line type="monotone" dataKey="expenses" stroke="#9E3B33" strokeWidth={2.2} name="Expenses ($)" />
-              <Line type="monotone" dataKey="net_cash_flow" stroke="#524639" strokeWidth={2.8} name="Net Cash Flow ($)" />
-            </LineChart>
-          </ResponsiveContainer>
+          {cf.series.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-[#918574]/40 text-center text-xs text-[#918574]">
+              <p className="font-semibold">No financial history yet</p>
+              <p className="mt-1">Add income or expense transactions in Finance to generate cash-flow forecasts.</p>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={cf.series}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(145,133,116,0.28)" />
+                <XAxis dataKey="period" tick={{ fontSize: 11, fill: "#524639" }} />
+                <YAxis tick={{ fontSize: 11, fill: "#524639" }} />
+                <Tooltip />
+                <Line type="monotone" dataKey="income" stroke="#3F6A4F" strokeWidth={2.2} name="Revenue ($)" />
+                <Line type="monotone" dataKey="expenses" stroke="#9E3B33" strokeWidth={2.2} name="Expenses ($)" />
+                <Line type="monotone" dataKey="net_cash_flow" stroke="#524639" strokeWidth={2.8} name="Net Cash Flow ($)" />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2 text-xs">

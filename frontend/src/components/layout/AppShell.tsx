@@ -17,11 +17,13 @@ import {
   FileText,
   FolderKanban,
   GitBranch,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
   Package,
+  Plus,
   Search,
   ShieldCheck,
   ShoppingCart,
@@ -35,7 +37,7 @@ import {
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
-import { Badge } from "@/components/ui/primitives";
+import { Badge, Button, Input, StatusBanner } from "@/components/ui/primitives";
 
 interface NavItem {
   label: string;
@@ -88,6 +90,16 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
   },
 ];
 
+const QUICK_ADD_LINKS = [
+  { label: "Record Income / Expense", to: "/finance", perm: "finance:write" },
+  { label: "Register Employee", to: "/hrm", perm: "hrm:write" },
+  { label: "Create Project / Task", to: "/projects", perm: "projects:write" },
+  { label: "Add Inventory SKU", to: "/inventory", perm: "inventory:write" },
+  { label: "Create Purchase Order", to: "/procurement", perm: "procurement:write" },
+  { label: "Upload Document", to: "/documents", perm: "documents:write" },
+  { label: "Invite Team Member", to: "/admin/rbac", perm: "users:write" },
+];
+
 export function AppShell() {
   const { user, roleName, company, accessibleCompanies, switchCompany, logout, hasPermission } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -97,11 +109,17 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQ, setSearchQ] = useState("");
   const [notifOpen, setNotifOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [curPw, setCurPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [pwMsg, setPwMsg] = useState("");
+  const [pwErr, setPwErr] = useState("");
 
   const { data: searchHits = [] } = useQuery({
     queryKey: ["global-search", searchQ],
     queryFn: () => apiRequest(`/dashboard/search?q=${encodeURIComponent(searchQ)}`),
-    enabled: searchQ.trim().length >= 2,
+    enabled: searchQ.trim().length >= 2 && !!company,
   });
 
   const { data: notifications = [], refetch: refetchNotifs } = useQuery({
@@ -116,6 +134,25 @@ export function AppShell() {
     await apiRequest(`/ai/notifications/${id}/read`, { method: "POST" });
     refetchNotifs();
   };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwMsg("");
+    setPwErr("");
+    try {
+      await apiRequest("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({ current_password: curPw, new_password: newPw }),
+      });
+      setCurPw("");
+      setNewPw("");
+      setPwMsg("Password updated successfully.");
+    } catch (err: any) {
+      setPwErr(err.message || "Unable to update password");
+    }
+  };
+
+  const visibleQuickLinks = QUICK_ADD_LINKS.filter((q) => hasPermission(q.perm));
 
   return (
     <div className="earthy-canvas flex min-h-screen text-[#171614] dark:text-[#e0d9d3]">
@@ -192,10 +229,17 @@ export function AppShell() {
 
         <div className="border-t border-[#9f958a]/20 p-3">
           {!collapsed && (
-            <div className="mb-2.5 rounded-xl border border-[#9f958a]/20 bg-white/5 px-3 py-2 backdrop-blur-md">
-              <p className="truncate text-xs font-semibold text-[#e0d9d3]">{user?.full_name}</p>
+            <button
+              onClick={() => setAccountOpen(true)}
+              className="mb-2.5 w-full rounded-xl border border-[#9f958a]/20 bg-white/5 px-3 py-2 text-left backdrop-blur-md hover:bg-white/10 transition"
+              title="Account settings & password"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-xs font-semibold text-[#e0d9d3]">{user?.full_name}</p>
+                <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#9f958a]" />
+              </div>
               <p className="truncate text-[11px] text-[#9f958a] capitalize">{roleName.replace(/_/g, " ")}</p>
-            </div>
+            </button>
           )}
           <button
             onClick={() => {
@@ -220,7 +264,7 @@ export function AppShell() {
             </button>
 
             {/* Global Search */}
-            <div className="relative w-56 sm:w-80">
+            <div className="relative w-48 sm:w-80">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#918574]" />
               <input
                 value={searchQ}
@@ -249,6 +293,37 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Quick Add Productivity Menu */}
+            {visibleQuickLinks.length > 0 && (
+              <div className="relative">
+                <button
+                  onClick={() => setQuickOpen((o) => !o)}
+                  className="liquid-glass-btn liquid-glass-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Quick Add</span>
+                </button>
+                {quickOpen && (
+                  <div className="liquid-glass-card absolute right-0 top-11 z-50 w-56 rounded-2xl p-2">
+                    <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#918574]">Jump to Create</p>
+                    {visibleQuickLinks.map((q) => (
+                      <button
+                        key={q.label}
+                        onClick={() => {
+                          setQuickOpen(false);
+                          navigate(q.to);
+                        }}
+                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium hover:bg-[#918574]/15"
+                      >
+                        <span>{q.label}</span>
+                        <Plus className="h-3 w-3 text-[#918574]" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Company Switcher */}
             {accessibleCompanies.length > 1 ? (
               <select
@@ -342,6 +417,39 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+
+      {/* Account & Security Modal */}
+      {accountOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+          <div className="liquid-glass-card w-full max-w-md rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#9f958a]/25 pb-3">
+              <div>
+                <h3 className="font-editorial text-xl font-bold">Account & Password</h3>
+                <p className="text-xs text-[#918574]">{user?.email} • {roleName.replace(/_/g, " ")}</p>
+              </div>
+              <button onClick={() => setAccountOpen(false)} className="rounded-lg p-1 hover:bg-black/10">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <StatusBanner type="success" message={pwMsg} />
+            <StatusBanner type="error" message={pwErr} />
+            <form onSubmit={handleChangePassword} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Current Password</label>
+                <Input type="password" required value={curPw} onChange={(e) => setCurPw(e.target.value)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">New Password (min 8 chars)</label>
+                <Input type="password" required minLength={8} value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setAccountOpen(false)}>Close</Button>
+                <Button type="submit" size="sm">Update Password</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

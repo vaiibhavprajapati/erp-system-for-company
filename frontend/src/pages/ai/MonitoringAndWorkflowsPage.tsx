@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, Check, GitBranch, Play, RefreshCw, X } from "lucide-react";
 import { apiRequest } from "@/lib/api";
-import { Badge, Button, Card, PageHeader, StatusBanner } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, PageHeader, StatusBanner } from "@/components/ui/primitives";
 
 export function MonitoringPage() {
   const [banner, setBanner] = useState("");
@@ -40,8 +40,14 @@ export function MonitoringPage() {
       <StatusBanner type="success" message={banner} />
 
       <div className="space-y-3">
-        {notifications.map((n: any) => (
-          <Card key={n.id} className="space-y-2.5">
+        {notifications.length === 0 ? (
+          <EmptyState
+            title="No active alerts"
+            description="Your workspace has no triggered monitoring alerts. Add data and run a telemetry scan to check thresholds."
+          />
+        ) : (
+          notifications.map((n: any) => (
+            <Card key={n.id} className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Badge tone={n.severity === "critical" ? "danger" : "warning"}>{n.severity.toUpperCase()}</Badge>
@@ -64,7 +70,8 @@ export function MonitoringPage() {
               </div>
             </div>
           </Card>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import secrets
 from datetime import date
 from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -5,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import TenantContext, check_user_quota, record_audit, require_permission
-from app.core.security import hash_password
+from app.core.security import create_purpose_token, hash_password
 from app.models.auth import Role, User
 from app.models.hrm import Department, Designation, Employee, LeaveBalance
 from app.schemas.erp import DepartmentCreate, DesignationCreate, EmployeeCreate, EmployeeUpdate
@@ -125,6 +126,7 @@ def create_employee(
     emp_code = f"EMP-{count + 1:04d}"
 
     user_id = None
+    invite_tok = None
     if payload.create_user_account:
         check_user_quota(db, ctx.company_id)
         if db.query(User).filter(User.email == payload.email.lower()).first():
@@ -132,13 +134,15 @@ def create_employee(
         role = db.query(Role).filter(Role.company_id == ctx.company_id, Role.name == payload.role_name).first()
         if not role:
             role = db.query(Role).filter(Role.company_id == ctx.company_id, Role.name == "employee").first()
+        invite_tok = create_purpose_token(payload.email.lower(), "invite", minutes=60 * 72)
         user = User(
             company_id=ctx.company_id,
             role_id=role.id,
             email=payload.email.lower(),
             full_name=f"{payload.first_name} {payload.last_name}",
-            password_hash=hash_password("NexoraEmp#2026"),
+            password_hash=hash_password(secrets.token_urlsafe(14)),
             is_active=True,
+            invitation_token=invite_tok,
         )
         db.add(user)
         db.flush()
@@ -169,7 +173,14 @@ def create_employee(
     record_audit(db, action="employee_created", resource_type="employee", resource_id=emp.id, company_id=ctx.company_id, user_id=ctx.user.id)
     db.commit()
     db.refresh(emp)
-    return {"id": emp.id, "employee_code": emp.employee_code, "full_name": f"{emp.first_name} {emp.last_name}", "status": emp.status}
+    return {
+        "id": emp.id,
+        "employee_code": emp.employee_code,
+        "full_name": f"{emp.first_name} {emp.last_name}",
+        "status": emp.status,
+        "invitation_token": invite_tok,
+        "invite_path": f"/login?invite={invite_tok}" if invite_tok else None,
+    }
 
 
 @router.patch("/employees/{employee_id}")

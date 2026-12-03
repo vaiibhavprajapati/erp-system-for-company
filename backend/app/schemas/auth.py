@@ -18,6 +18,29 @@ class CompanyRegisterRequest(BaseModel):
     billing_cycle: str = "monthly"
 
 
+class AccountRegisterRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=200)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    workspace_mode: str = "create"  # create | join
+    company_name: Optional[str] = Field(default=None, max_length=200)
+    industry: str = "Technology"
+    currency: str = "USD"
+    plan_code: str = "growth"
+    join_code: Optional[str] = Field(default=None, max_length=64)
+
+
+class AcceptInviteRequest(BaseModel):
+    token: str
+    password: str = Field(min_length=8, max_length=128)
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=200)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
